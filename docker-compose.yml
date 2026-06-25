@@ -1,0 +1,55 @@
+services:
+  php:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ${PHP_CONTAINER_NAME:-wb_sync_php}
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    working_dir: /var/www/html
+    volumes:
+      - ./:/var/www/html
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      APP_DEBUG: ${APP_DEBUG:-true}
+      LOG_CHANNEL: ${DOCKER_LOG_CHANNEL:-stderr}
+      DB_CONNECTION: ${DB_CONNECTION:-mysql}
+      DB_HOST: ${DOCKER_DB_HOST:-mysql}
+      DB_PORT: ${DOCKER_DB_PORT:-3306}
+      DB_DATABASE: ${DB_DATABASE:-wb_sync}
+      DB_USERNAME: ${DB_USERNAME:-wb_user}
+      DB_PASSWORD: ${DB_PASSWORD:-wb_secret}
+      REMOTE_FEED_URL: ${REMOTE_FEED_URL:-http://109.73.206.144:6969}
+      REMOTE_FEED_KEY: ${REMOTE_FEED_KEY:-}
+      REMOTE_FEED_RETRY_COUNT: ${REMOTE_FEED_RETRY_COUNT:-5}
+      REMOTE_FEED_RETRY_PAUSE_MS: ${REMOTE_FEED_RETRY_PAUSE_MS:-1000}
+      IMPORT_CRON_HOUR_MORNING: ${IMPORT_CRON_HOUR_MORNING:-9}
+      IMPORT_CRON_HOUR_EVENING: ${IMPORT_CRON_HOUR_EVENING:-21}
+    command: >
+      sh -c "composer install --no-interaction --prefer-dist &&
+             php artisan migrate --force &&
+             php artisan schedule:work"
+
+  mysql:
+    image: mysql:8.0
+    container_name: ${MYSQL_CONTAINER_NAME:-wb_sync_mysql}
+    restart: unless-stopped
+    ports:
+      - "${MYSQL_EXTERNAL_PORT:-3337}:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${DB_DATABASE:-wb_sync}
+      MYSQL_USER: ${DB_USERNAME:-wb_user}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-wb_secret}
+    volumes:
+      - wb_sync_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u${DB_USERNAME:-wb_user}", "-p${DB_PASSWORD:-wb_secret}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  wb_sync_mysql_data:
